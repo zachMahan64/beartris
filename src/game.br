@@ -1,0 +1,150 @@
+// src/game.br
+
+import "ncurses.br";
+import "std/time.br";
+
+compt usize BOARD_ROWS = 20;
+compt usize BOARD_COLS = 10;
+compt i32 CELL_WIDTH = 2; // terminal cells are about twice as tall as wide
+
+compt u64 FRAME_NS = 1000000000 / 60;
+
+/// 0 is empty, 1 to 7 are the color pairs from init_colors
+deftype Cell = u8;
+compt Cell EMPTY = 0;
+
+struct Game {
+    /// frame buffer, indexed as cells[row][col] with row 0 at the top
+    [BOARD_ROWS][BOARD_COLS]mut Cell cells;
+
+    // the falling piece, just a single cell for now; drawn on top of `cells`
+    i32 row;
+    i32 col;
+    Cell color;
+
+    bool running;
+
+    fn new() -> Self => Self{
+        .cells = [[EMPTY; BOARD_COLS]; BOARD_ROWS],
+        .row = 0,
+        .col = BOARD_COLS as i32 / 2 - 1,
+        .color = 1,
+        .running = true,
+    }
+
+    mt is_free(i32 row, i32 col) -> bool {
+        if row < 0 || row >= BOARD_ROWS as i32 || col < 0 || col >= BOARD_COLS as i32 {
+            return false;
+        }
+        return self.cells[row as usize][col as usize] == EMPTY;
+    }
+
+    /// gives false w/o moving if the piece is blocked
+    mt mut try_move(i32 rows, i32 cols) ~> bool {
+        if !self.is_free(self.row + rows, self.col + cols) {
+            return false;
+        }
+        self.row += rows;
+        self.col += cols;
+        return true;
+    }
+
+    mt mut hard_drop() {
+        mut bool falling = true;
+        while falling {
+            falling = self.try_move(1, 0);
+        }
+        // TODO: lock the piece into `cells` and spawn the next one
+    }
+
+    mt mut handle_input() {
+        mut i32 key = getch();
+        while key != ERR {
+            // TODO: KEY_UP or 'z' to rotate
+            if key == KEY_LEFT {
+                self.try_move(0, -1);
+            } else if key == KEY_RIGHT {
+                self.try_move(0, 1);
+            } else if key == KEY_DOWN {
+                self.try_move(1, 0);
+            } else if key == ' ' as i32 {
+                self.hard_drop();
+            } else if key == 'q' as i32 {
+                self.running = false;
+            }
+            key = getch();
+        }
+    }
+
+    mt draw(*mut WINDOW win) {
+        werase(win);
+        box(win, 0, 0);
+        for var row in 0...BOARD_ROWS {
+            for var col in 0...BOARD_COLS {
+                Cell cell = self.cells[row][col];
+                if cell == EMPTY {
+                    continue;
+                }
+                draw_cell(win, row as i32, col as i32, cell);
+            }
+        }
+        draw_cell(win, self.row, self.col, self.color);
+        wrefresh(win);
+    }
+}
+
+/// takes board coordinates
+hid fn draw_cell(*mut WINDOW win, i32 row, i32 col, Cell cell) {
+    Attr attr = COLOR_PAIR(cell as i16);
+    wattron(win, attr);
+    mvwaddstr(win, row + 1, col * CELL_WIDTH + 1, "  "); // + 1 for the border
+    wattroff(win, attr);
+}
+
+hid fn init_colors() {
+    start_color();
+    init_pair(1, COLOR_BLACK, COLOR_CYAN);
+    init_pair(2, COLOR_BLACK, COLOR_YELLOW);
+    init_pair(3, COLOR_BLACK, COLOR_MAGENTA);
+    init_pair(4, COLOR_BLACK, COLOR_GREEN);
+    init_pair(5, COLOR_BLACK, COLOR_RED);
+    init_pair(6, COLOR_BLACK, COLOR_BLUE);
+    init_pair(7, COLOR_BLACK, COLOR_WHITE);
+}
+
+/// runs until q or ctrl-c
+fn run_game() {
+    initscr();
+    cbreak();
+    noecho();
+    keypad(stdscr, true);
+    nodelay(stdscr, true); // getch() gives ERR right away if no key is waiting
+    curs_set(0);
+    init_colors();
+    refresh();
+
+    *mut WINDOW win = newwin(BOARD_ROWS as i32 + 2, BOARD_COLS as i32 * CELL_WIDTH + 2, 0, 0);
+    if win == null {
+        endwin();
+        @panic("beartris: cannot create the board window");
+    }
+
+    mut Game game = Game..new();
+
+    var start = std..time..now();
+    mut u64 next_frame = FRAME_NS;
+    while game.running {
+        game.handle_input();
+        game.draw(win);
+
+        u64 now = start.elapsed_ns();
+        if now < next_frame {
+            std..time..sleep_ns(next_frame - now);
+            next_frame += FRAME_NS;
+        } else {
+            next_frame = now + FRAME_NS; // running late, so skip ahead
+        }
+    }
+    delwin(win);
+    endwin();
+}

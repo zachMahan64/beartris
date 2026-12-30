@@ -1,0 +1,3 @@
+import "game.br";
+
+fn main() => run_game()

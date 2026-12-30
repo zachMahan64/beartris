@@ -1,0 +1,277 @@
+// src/ncurses.br
+// basic bindings for ncurses 6: link with -lncurses / -lncursesw for UTF-8 text
+
+import "std/ctypes.br";
+
+/// a character or'd w/ its attributes and color pair
+deftype Chtype = u32;
+/// attributes only; C declares some of these params as `int`, but the ABI is the same
+deftype Attr = u32;
+/// a set of mouse events
+deftype MouseMask = u32;
+
+struct WINDOW;
+struct SCREEN;
+
+struct MEVENT {
+    i16 id;
+    i32 x;
+    i32 y;
+    i32 z;
+    MouseMask bstate;
+}
+
+compt i32 OK = 0;
+compt i32 ERR = -1;
+
+// attributes
+
+compt Attr A_NORMAL = 0;
+compt Attr A_CHARTEXT = 0xff;
+compt Attr A_COLOR = 0xff00;
+compt Attr A_ATTRIBUTES = 0xffffff00;
+compt Attr A_STANDOUT = 1 << 16;
+compt Attr A_UNDERLINE = 1 << 17;
+compt Attr A_REVERSE = 1 << 18;
+compt Attr A_BLINK = 1 << 19;
+compt Attr A_DIM = 1 << 20;
+compt Attr A_BOLD = 1 << 21;
+compt Attr A_ALTCHARSET = 1 << 22;
+compt Attr A_INVIS = 1 << 23;
+compt Attr A_PROTECT = 1 << 24;
+compt Attr A_ITALIC = 0x80000000;
+
+// colors
+
+compt i16 COLOR_BLACK = 0;
+compt i16 COLOR_RED = 1;
+compt i16 COLOR_GREEN = 2;
+compt i16 COLOR_YELLOW = 3;
+compt i16 COLOR_BLUE = 4;
+compt i16 COLOR_MAGENTA = 5;
+compt i16 COLOR_CYAN = 6;
+compt i16 COLOR_WHITE = 7;
+
+// keys, as returned by getch() after keypad(stdscr, true)
+
+compt i32 KEY_DOWN = 0x102;
+compt i32 KEY_UP = 0x103;
+compt i32 KEY_LEFT = 0x104;
+compt i32 KEY_RIGHT = 0x105;
+compt i32 KEY_HOME = 0x106;
+compt i32 KEY_BACKSPACE = 0x107;
+compt i32 KEY_F0 = 0x108;
+compt i32 KEY_DL = 0x148;
+compt i32 KEY_IL = 0x149;
+compt i32 KEY_DC = 0x14a; // delete
+compt i32 KEY_IC = 0x14b; // insert
+compt i32 KEY_SF = 0x150; // shift + down
+compt i32 KEY_SR = 0x151; // shift + up
+compt i32 KEY_NPAGE = 0x152;
+compt i32 KEY_PPAGE = 0x153;
+compt i32 KEY_ENTER = 0x157; // keypad enter; the main enter key gives '\n'
+compt i32 KEY_BTAB = 0x161; // shift + tab
+compt i32 KEY_END = 0x168;
+compt i32 KEY_SLEFT = 0x189;
+compt i32 KEY_SRIGHT = 0x192;
+compt i32 KEY_MOUSE = 0x199;
+compt i32 KEY_RESIZE = 0x19a;
+
+// ----- mouse events -----
+
+compt MouseMask BUTTON1_RELEASED = 1 << 0;
+compt MouseMask BUTTON1_PRESSED = 1 << 1;
+compt MouseMask BUTTON1_CLICKED = 1 << 2;
+compt MouseMask BUTTON1_DOUBLE_CLICKED = 1 << 3;
+compt MouseMask BUTTON2_RELEASED = 1 << 5;
+compt MouseMask BUTTON2_PRESSED = 1 << 6;
+compt MouseMask BUTTON2_CLICKED = 1 << 7;
+compt MouseMask BUTTON2_DOUBLE_CLICKED = 1 << 8;
+compt MouseMask BUTTON3_RELEASED = 1 << 10;
+compt MouseMask BUTTON3_PRESSED = 1 << 11;
+compt MouseMask BUTTON3_CLICKED = 1 << 12;
+compt MouseMask BUTTON3_DOUBLE_CLICKED = 1 << 13;
+compt MouseMask BUTTON4_PRESSED = 1 << 16; // wheel up
+compt MouseMask BUTTON5_PRESSED = 1 << 21; // wheel down
+compt MouseMask REPORT_MOUSE_POSITION = 1 << 28;
+compt MouseMask ALL_MOUSE_EVENTS = 0xfffffff;
+
+extern C {
+    // globals, set by initscr(), start_color(), and on resize
+    *mut WINDOW stdscr;
+    *mut WINDOW curscr;
+    i32 LINES;
+    i32 COLS;
+    i32 COLORS;
+    i32 COLOR_PAIRS;
+    [128]Chtype acs_map;
+
+    // setup and teardown
+    fn initscr() ~> *mut WINDOW;
+    fn endwin() ~> i32;
+    fn isendwin() -> bool;
+    fn newterm(*char term, *mut FILE out, *mut FILE in_file) -> *mut SCREEN;
+    fn set_term(*mut SCREEN screen) ~> *mut SCREEN;
+    fn delscreen(*mut SCREEN screen);
+    fn def_prog_mode() ~> i32;
+    fn reset_prog_mode() ~> i32;
+    fn curses_version() -> *char;
+
+    // input modes
+    fn cbreak() ~> i32;
+    fn nocbreak() ~> i32;
+    fn echo() ~> i32;
+    fn noecho() ~> i32;
+    fn raw() ~> i32;
+    fn noraw() ~> i32;
+    fn nl() ~> i32;
+    fn nonl() ~> i32;
+    fn halfdelay(i32 tenths) ~> i32;
+    fn keypad(*mut WINDOW win, bool on) ~> i32;
+    fn nodelay(*mut WINDOW win, bool on) ~> i32;
+    fn timeout(i32 ms);
+    fn wtimeout(*mut WINDOW win, i32 ms);
+    fn set_escdelay(i32 ms) ~> i32;
+
+    // input
+    fn getch() ~> i32;
+    fn wgetch(*mut WINDOW win) ~> i32;
+    fn mvgetch(i32 y, i32 x) ~> i32;
+    fn mvwgetch(*mut WINDOW win, i32 y, i32 x) ~> i32;
+    fn ungetch(i32 ch) ~> i32;
+    fn flushinp() ~> i32;
+    fn getnstr(*mut char buf, i32 n) ~> i32;
+    fn wgetnstr(*mut WINDOW win, *mut char buf, i32 n) ~> i32;
+    fn keyname(i32 key) -> *char;
+
+    // output
+    // port of c api's `move` since its a keyword in bear
+    fn wmove(*mut WINDOW win, i32 y, i32 x) ~> i32;
+    fn addch(Chtype ch) ~> i32;
+    fn waddch(*mut WINDOW win, Chtype ch) ~> i32;
+    fn mvaddch(i32 y, i32 x, Chtype ch) ~> i32;
+    fn mvwaddch(*mut WINDOW win, i32 y, i32 x, Chtype ch) ~> i32;
+    fn addstr(*char s) ~> i32;
+    fn waddstr(*mut WINDOW win, *char s) ~> i32;
+    fn mvaddstr(i32 y, i32 x, *char s) ~> i32;
+    fn mvwaddstr(*mut WINDOW win, i32 y, i32 x, *char s) ~> i32;
+    fn addnstr(*char s, i32 n) ~> i32;
+    fn waddnstr(*mut WINDOW win, *char s, i32 n) ~> i32;
+    fn mvaddnstr(i32 y, i32 x, *char s, i32 n) ~> i32;
+    fn mvwaddnstr(*mut WINDOW win, i32 y, i32 x, *char s, i32 n) ~> i32;
+    fn printw(*char fmt, ...) ~> i32;
+    fn wprintw(*mut WINDOW win, *char fmt, ...) ~> i32;
+    fn mvprintw(i32 y, i32 x, *char fmt, ...) ~> i32;
+    fn mvwprintw(*mut WINDOW win, i32 y, i32 x, *char fmt, ...) ~> i32;
+    fn insch(Chtype ch) ~> i32;
+    fn winsch(*mut WINDOW win, Chtype ch) ~> i32;
+    fn delch() ~> i32;
+    fn wdelch(*mut WINDOW win) ~> i32;
+    fn inch() -> Chtype;
+    fn winch(*mut WINDOW win) -> Chtype;
+    fn mvinch(i32 y, i32 x) -> Chtype;
+    fn mvwinch(*mut WINDOW win, i32 y, i32 x) -> Chtype;
+
+    // lines and borders 0 as Chtype gives default line char 
+    fn box(*mut WINDOW win, Chtype vert, Chtype horiz) ~> i32;
+    fn border(Chtype left, Chtype right, Chtype top, Chtype bottom, Chtype top_left,
+              Chtype top_right, Chtype bottom_left, Chtype bottom_right) ~> i32;
+    fn wborder(*mut WINDOW win, Chtype left, Chtype right, Chtype top, Chtype bottom,
+               Chtype top_left, Chtype top_right, Chtype bottom_left, Chtype bottom_right) ~> i32;
+    fn hline(Chtype ch, i32 n) ~> i32;
+    fn whline(*mut WINDOW win, Chtype ch, i32 n) ~> i32;
+    fn mvhline(i32 y, i32 x, Chtype ch, i32 n) ~> i32;
+    fn mvwhline(*mut WINDOW win, i32 y, i32 x, Chtype ch, i32 n) ~> i32;
+    fn vline(Chtype ch, i32 n) ~> i32;
+    fn wvline(*mut WINDOW win, Chtype ch, i32 n) ~> i32;
+    fn mvvline(i32 y, i32 x, Chtype ch, i32 n) ~> i32;
+    fn mvwvline(*mut WINDOW win, i32 y, i32 x, Chtype ch, i32 n) ~> i32;
+
+    // refreshing and clearing
+    fn refresh() ~> i32;
+    fn wrefresh(*mut WINDOW win) ~> i32;
+    fn wnoutrefresh(*mut WINDOW win) ~> i32;
+    fn doupdate() ~> i32;
+    fn redrawwin(*mut WINDOW win) ~> i32;
+    fn touchwin(*mut WINDOW win) ~> i32;
+    fn erase() ~> i32;
+    fn werase(*mut WINDOW win) ~> i32;
+    fn clear() ~> i32;
+    fn wclear(*mut WINDOW win) ~> i32;
+    fn clearok(*mut WINDOW win, bool on) ~> i32;
+    fn clrtoeol() ~> i32;
+    fn wclrtoeol(*mut WINDOW win) ~> i32;
+    fn clrtobot() ~> i32;
+    fn wclrtobot(*mut WINDOW win) ~> i32;
+
+    // attributes and colors
+    fn attron(Attr attrs) ~> i32;
+    fn wattron(*mut WINDOW win, Attr attrs) ~> i32;
+    fn attroff(Attr attrs) ~> i32;
+    fn wattroff(*mut WINDOW win, Attr attrs) ~> i32;
+    fn attrset(Attr attrs) ~> i32;
+    fn wattrset(*mut WINDOW win, Attr attrs) ~> i32;
+    fn bkgd(Chtype ch) ~> i32;
+    fn wbkgd(*mut WINDOW win, Chtype ch) ~> i32;
+    fn has_colors() -> bool;
+    fn can_change_color() -> bool;
+    fn start_color() ~> i32;
+    fn use_default_colors() ~> i32; // lets -1 be used as a color in init_pair
+    fn init_pair(i16 pair, i16 fg, i16 bg) ~> i32;
+    fn init_color(i16 color, i16 r, i16 g, i16 b) ~> i32; // components range from 0 to 1000
+
+    // windows
+    fn newwin(i32 lines, i32 cols, i32 y, i32 x) -> *mut WINDOW;
+    fn subwin(*mut WINDOW win, i32 lines, i32 cols, i32 y, i32 x) -> *mut WINDOW;
+    fn derwin(*mut WINDOW win, i32 lines, i32 cols, i32 y, i32 x) -> *mut WINDOW;
+    fn delwin(*mut WINDOW win) ~> i32;
+    fn mvwin(*mut WINDOW win, i32 y, i32 x) ~> i32;
+    fn wresize(*mut WINDOW win, i32 lines, i32 cols) ~> i32;
+    fn scrollok(*mut WINDOW win, bool on) ~> i32;
+    fn wscrl(*mut WINDOW win, i32 n) ~> i32;
+    fn leaveok(*mut WINDOW win, bool on) ~> i32;
+    fn getcury(*WINDOW win) -> i32;
+    fn getcurx(*WINDOW win) -> i32;
+    fn getbegy(*WINDOW win) -> i32;
+    fn getbegx(*WINDOW win) -> i32;
+    fn getmaxy(*WINDOW win) -> i32;
+    fn getmaxx(*WINDOW win) -> i32;
+
+    // mouse
+    fn has_mouse() -> bool;
+    fn mousemask(MouseMask new_mask, *mut MouseMask old_mask) ~> MouseMask;
+    fn mouseinterval(i32 ms) ~> i32;
+    fn getmouse(*mut MEVENT event) -> i32;
+
+    // misc
+    fn curs_set(i32 visibility) ~> i32; // 0: hidden, 1: normal, 2: very visible
+    fn napms(i32 ms) ~> i32;
+    fn beep() ~> i32;
+    fn flash() ~> i32;
+}
+
+// ----- replacements for C's function-like macros -----
+
+/// the attribute for a color pair set up by init_pair (pairs past 255 don't fit)
+fn COLOR_PAIR(i16 pair) -> Attr => ((pair as u32) << 8) & A_COLOR
+
+/// the key code for function key `n`
+fn KEY_F(i32 n) -> i32 => KEY_F0 + n
+
+// line drawing characters: only valid after initscr(), which is why these aren't constants
+
+fn ACS_ULCORNER() -> Chtype => acs_map['l' as usize]
+fn ACS_LLCORNER() -> Chtype => acs_map['m' as usize]
+fn ACS_URCORNER() -> Chtype => acs_map['k' as usize]
+fn ACS_LRCORNER() -> Chtype => acs_map['j' as usize]
+fn ACS_LTEE() -> Chtype => acs_map['t' as usize]
+fn ACS_RTEE() -> Chtype => acs_map['u' as usize]
+fn ACS_BTEE() -> Chtype => acs_map['v' as usize]
+fn ACS_TTEE() -> Chtype => acs_map['w' as usize]
+fn ACS_HLINE() -> Chtype => acs_map['q' as usize]
+fn ACS_VLINE() -> Chtype => acs_map['x' as usize]
+fn ACS_PLUS() -> Chtype => acs_map['n' as usize]
+fn ACS_DIAMOND() -> Chtype => acs_map['`' as usize]
+fn ACS_CKBOARD() -> Chtype => acs_map['a' as usize]
+fn ACS_BULLET() -> Chtype => acs_map['~' as usize]
+fn ACS_BLOCK() -> Chtype => acs_map['0' as usize]
